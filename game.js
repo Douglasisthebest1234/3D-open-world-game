@@ -46,6 +46,7 @@ class Game {
     this.collision = new Collision();
     this.interactions = new Interactions();
     this.saves = new SaveSystem();
+    this.admin = new AdminTools(this);
     this.input = new Input(this.canvas);
     this.audio = new AudioSystem(this);
     this.sky = new Sky(this);

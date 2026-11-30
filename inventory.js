@@ -82,7 +82,7 @@ const ITEMS = {
   diving_mask:   { name: 'Diving Mask', icon: '🤿', cat: 'equipment', stack: 1, equip: { slot: 'head', oxygen: 25, swim: 0.4 }, desc: '+25s breath underwater, +40% swim speed.' },
   lantern:       { name: 'Glow Lantern', icon: '🕯️', cat: 'equipment', stack: 1, equip: { slot: 'trinket', light: 1 }, desc: 'Lights your way at night and underground.' },
   discovery_compass: { name: 'Compass of Discovery', icon: '🗺️', cat: 'equipment', stack: 1, equip: { slot: 'trinket', sense: 1, light: 0.4 }, desc: 'Reveals undiscovered landmarks on your compass and minimap.' },
-  glider:        { name: 'Sky Glider', icon: '🪁', cat: 'equipment', stack: 1, equip: { slot: 'back', glide: 1 }, desc: 'Press Space while falling to glide.' },
+  glider:        { name: 'Sky Glider', icon: '🪁', cat: 'equipment', stack: 1, equip: { slot: 'back', glide: 1 }, desc: 'Press or hold Space in mid-air to glide; C folds it. Updrafts carry you up.' },
   // Consumables
   bandage:       { name: 'Bandage', icon: '🩹', cat: 'consumable', stack: 20, food: 20, desc: 'Restores 20 health.' },
   healing_potion:{ name: 'Healing Potion', icon: '🧪', tint: '#ff4d6a', cat: 'consumable', stack: 10, food: 60, desc: 'Restores 60 health.' },

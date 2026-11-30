@@ -133,6 +133,9 @@ class UI {
     this.panel.addEventListener('dblclick', (e) => this.onPanelDblClick(e));
     this.panel.addEventListener('input', (e) => this.onPanelInput(e));
     this.panel.addEventListener('change', (e) => this.onPanelInput(e));
+    this.panel.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.classList.contains('admin-pw')) { const b = this.panel.querySelector('[data-act="adminunlock"]'); if (b) b.click(); }
+    });
     this.panel.addEventListener('mouseover', (e) => this.onHover(e));
     this.panel.addEventListener('mouseout', (e) => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('[data-tip]')) this.tooltip.classList.add('hidden'); });
     this.panel.addEventListener('mousemove', (e) => this.moveTooltip(e));
@@ -423,7 +426,7 @@ class UI {
       const d2 = U.dist2(pl.pos.x, pl.pos.z, l.x, l.z);
       if (d2 < 900 * 900) out.push({ x: l.x, z: l.z, icon: LANDMARK_TYPES[l.type].icon, name: LANDMARK_TYPES[l.type].name, kind: 'lm' });
     }
-    const sense = g.crafting.hasAbility('Treasure Sense') || g.inventory.stat('sense') > 0;
+    const sense = g.crafting.hasAbility('Treasure Sense') || g.inventory.stat('sense') > 0 || g.admin.revealMap;
     if (sense && !g.interior) {
       for (const d of g.landmarks.nearby(pl.pos.x, pl.pos.z, 700)) {
         if (!P2.landmarks.has(d.id)) out.push({ x: d.x, z: d.z, icon: '❔', name: 'Undiscovered', kind: 'unk' });
@@ -1067,13 +1070,47 @@ class UI {
   }
 
   renderSettingsPanel() {
-    return `${this.tabs('settings', [['settings', '⚙️ Settings']])}<div class="scroll">${this.settingsHTML()}<div class="center pad"><button class="btn" data-act="resetsettings">Restore defaults</button> <button class="btn primary" data-act="back">Back</button></div></div>`;
+    return `${this.tabs('settings', [['settings', '⚙️ Settings']])}<div class="scroll">${this.settingsHTML()}${this.adminHTML()}<div class="center pad"><button class="btn" data-act="resetsettings">Restore defaults</button> <button class="btn primary" data-act="back">Back</button></div></div>`;
+  }
+
+  adminHTML() {
+    const g = this.game, A = g.admin;
+    if (!A.unlocked) {
+      return `<div class="admin-box"><div class="section-title">🔒 Admin</div>
+        <div class="admin-row"><input type="password" class="admin-pw" placeholder="Admin password" autocomplete="off">
+        <button class="btn" data-act="adminunlock">Unlock</button></div>
+        ${this.adminError ? '<div class="admin-err">Incorrect password.</div>' : ''}</div>`;
+    }
+    if (g.state === 'menu') return '<div class="admin-box"><div class="section-title">🛠️ Admin</div><div class="muted">Load a world to use the admin tools.</div></div>';
+    const check = (key, label) => `<label class="setting"><span>${label}</span><input type="checkbox" data-admin="${key}" ${A[key] ? 'checked' : ''}><em></em></label>`;
+    const items = Object.keys(ITEMS).sort((a, b) => ITEMS[a].name.localeCompare(ITEMS[b].name));
+    const btn = (a, label, arg) => `<button class="btn" data-act="admin" data-a="${a}"${arg !== undefined ? ` data-arg="${arg}"` : ''}>${label}</button>`;
+    return `<div class="admin-box"><div class="section-title">🛠️ Admin</div>
+      <div class="settings-grid">
+        <div>
+          ${check('god', 'God mode')}
+          ${check('infiniteStamina', 'Infinite stamina')}
+          ${check('fly', 'Fly (Space up · C down)')}
+          ${check('revealMap', 'Reveal landmarks on map')}
+          <label class="setting"><span>Move speed</span><input type="range" data-admin="speed" min="1" max="5" step="0.5" value="${A.speed}"><em>${A.speed}×</em></label>
+          <div class="admin-row">${btn('heal', '❤️ Heal')}${btn('kp', '💡 +25 KP')}${btn('techall', '🔓 Unlock all tech')}</div>
+        </div>
+        <div>
+          <div class="admin-row"><select class="admin-item">${items.map((id) => `<option value="${id}">${ITEMS[id].icon} ${U.escape(ITEMS[id].name)}</option>`).join('')}</select>
+            <input type="number" class="admin-qty" value="10" min="1" max="999">${btn('give', 'Give')}</div>
+          <div class="admin-row">${btn('resources', '🪵 Resource pack (30 of each)')}</div>
+          <div class="admin-row">${ADMIN_TIMES.map(([label, h]) => btn('time', label, h)).join('')}</div>
+          <div class="admin-row"><select class="admin-weather">${Object.keys(WEATHER_TYPES).map((w) => `<option value="${w}" ${g.weather.type === w ? 'selected' : ''}>${WEATHER_TYPES[w].icon} ${WEATHER_TYPES[w].name}</option>`).join('')}</select>${btn('weather', 'Set weather')}</div>
+          <div class="admin-row">${btn('waypoint', '📍 Teleport to waypoint')}${btn('spawn', '🏠 Teleport to spawn')}</div>
+        </div>
+      </div>
+      <div class="admin-row">${btn('lock', '🔒 Lock admin')}</div></div>`;
   }
 
   renderControlsPanel() {
     const rows = [
-      ['W A S D', 'Move'], ['Mouse', 'Look around'], ['Shift', 'Sprint'], ['Caps Lock', 'Toggle walk'], ['Space', 'Jump · swim up · glide (with glider) · double-jump (Aether Leap)'],
-      ['C', 'Crouch (sneak up on animals) · dive while swimming'], ['E', 'Interact · talk · open · enter · disembark'], ['F', 'Gather resources · fish (holding a rod)'],
+      ['W A S D', 'Move'], ['Mouse', 'Look around'], ['Shift', 'Sprint'], ['Caps Lock', 'Toggle walk'], ['Space', 'Jump · swim up · glide in mid-air (with glider) · double-jump (Aether Leap)'],
+      ['C', 'Crouch (sneak up on animals) · dive while swimming · fold glider'], ['E', 'Interact · talk · open · enter · disembark'], ['F', 'Gather resources · fish (holding a rod)'],
       ['Left click', 'Attack · cast with a staff'], ['Right click / G', 'Use held item (eat, equip, deploy)'], ['1 – 9', 'Select hotbar slot'], ['Mouse wheel', 'Zoom camera'],
       ['Q', 'Enter build mode / place structure'], ['R', 'Rotate structure (Shift+R fine)'], ['T', 'Change structure colour'], ['X', 'Deconstruct (50% refund)'],
       ['Z / V / wheel', 'Switch blueprint'], ['I', 'Inventory'], ['B', 'Build menu'], ['K', 'Technology'], ['M', 'World map'], ['Tab', 'Objectives'], ['J', 'Journal'], ['Esc', 'Pause / close'],
@@ -1263,12 +1300,30 @@ class UI {
       case 'resume': g.resume(); break;
       case 'save': g.saveGame(true); this.renderPanel(); break;
       case 'openjournal': this.openPanel('journal', 'stats'); break;
-      case 'opensettings': this.settingsReturn = this.modal; this.openPanel('settings'); break;
+      case 'opensettings': this.settingsReturn = this.modal; this.adminError = false; this.openPanel('settings'); break;
       case 'opencontrols': this.settingsReturn = this.modal; this.openPanel('controls'); break;
       case 'back':
         if (g.state === 'menu') { this.closeAll(); g.menu.show(); }
         else this.openPanel(this.settingsReturn || 'pause');
         break;
+      case 'adminunlock': {
+        const pw = this.panel.querySelector('.admin-pw');
+        this.adminError = !g.admin.tryUnlock(pw ? pw.value : '');
+        if (this.adminError) g.audio.play('error'); else { g.audio.play('unlock'); this.toast('Admin tools unlocked.', 'good'); }
+        this.renderPanel();
+        break;
+      }
+      case 'admin': {
+        const a = t.dataset.a;
+        if (a === 'lock') { g.admin.lock(); this.toast('Admin tools locked.', 'info'); this.renderPanel(); break; }
+        let arg = t.dataset.arg, arg2;
+        if (a === 'give') { arg = this.panel.querySelector('.admin-item').value; arg2 = this.panel.querySelector('.admin-qty').value; }
+        if (a === 'weather') arg = this.panel.querySelector('.admin-weather').value;
+        const msg = g.admin.run(a, arg, arg2);
+        if (msg) this.toast(msg, 'good');
+        g.audio.play('ui');
+        break;
+      }
       case 'resetsettings':
         Object.assign(SETTINGS, DEFAULT_SETTINGS); saveSettings(); g.applySettings(); this.renderPanel();
         break;
@@ -1292,6 +1347,14 @@ class UI {
 
   onPanelInput(e) {
     const t = e.target;
+    if (t.dataset && t.dataset.admin) {
+      const key = t.dataset.admin;
+      const v = t.type === 'checkbox' ? t.checked : parseFloat(t.value);
+      this.game.admin.setFlag(key, v);
+      const em = t.parentElement.querySelector('em');
+      if (em && t.type === 'range') em.textContent = `${v}×`;
+      return;
+    }
     const key = t.dataset && t.dataset.set;
     if (!key) return;
     let v;

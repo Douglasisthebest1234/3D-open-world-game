@@ -218,7 +218,7 @@ class Player {
   /* ------------------------------------------------------------ hooks */
   takeDamage(n, source) {
     const g = this.game;
-    if (this.dead || this.invuln > 0 || g.state !== 'playing') return;
+    if (this.dead || this.invuln > 0 || g.state !== 'playing' || g.admin.god) return;
     const dmg = n * (1 - g.inventory.armor());
     this.health -= dmg;
     this.invuln = 0.35;
@@ -355,10 +355,13 @@ class Player {
       return;
     }
 
-    this.updateMovement(dt, acting ? input : NULL_INPUT);
+    if (g.admin.fly) this.updateFly(dt, acting ? input : NULL_INPUT);
+    else this.updateMovement(dt, acting ? input : NULL_INPUT);
     if (acting) this.updateActions(dt, input);
     else if (this.fishing) this.updateFishing(dt, NULL_INPUT);
     this.updateHazards(dt);
+    if (g.admin.infiniteStamina) this.stamina = this.maxStamina;
+    if (g.admin.god) this.oxygen = this.maxOxygen;
     this.animate(dt);
     this.updateCamera(dt);
     this.updateLight(dt);
@@ -393,6 +396,47 @@ class Player {
     this.model.root.position.copy(this.pos);
   }
 
+  /* Admin free flight: WASD along the camera, Space up, C / Ctrl down, Shift faster. */
+  updateFly(dt, input) {
+    let ix = 0, iz = 0, iy = 0;
+    if (input.isDown('KeyW')) iz += 1;
+    if (input.isDown('KeyS')) iz -= 1;
+    if (input.isDown('KeyA')) ix += 1;
+    if (input.isDown('KeyD')) ix -= 1;
+    if (input.isDown('Space')) iy += 1;
+    if (input.isDown('KeyC') || input.isDown('ControlLeft')) iy -= 1;
+    const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
+    const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw);
+    const mx = fx * iz - rx * ix, mz = fz * iz - rz * ix;
+    const fast = input.isDown('ShiftLeft') || input.isDown('ShiftRight') ? 3 : 1;
+    const sp = 16 * fast * this.game.admin.speed;
+    this.vel.x = U.damp(this.vel.x, mx * sp, 8, dt);
+    this.vel.z = U.damp(this.vel.z, mz * sp, 8, dt);
+    this.vel.y = U.damp(this.vel.y, iy * sp * 0.75, 8, dt);
+    const ox = this.pos.x, oz = this.pos.z;
+    this.pos.addScaledVector(this.vel, dt);
+    const gy = this.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.5);
+    if (this.pos.y < gy) { this.pos.y = gy; if (this.vel.y < 0) this.vel.y = 0; }
+    this.onGround = this.pos.y - gy < 0.05;
+    this.gliding = this.climbing = this.swimming = this.underwater = this.crouching = false;
+    this.fallPeak = null;
+    this.speedH = Math.hypot(this.pos.x - ox, this.pos.z - oz) / Math.max(dt, 1e-4);
+    if (Math.hypot(mx, mz) > 0.01) this.yaw = U.dampAngle(this.yaw, Math.atan2(mx, mz), 10, dt);
+    this.model.root.position.copy(this.pos);
+  }
+
+  /* True while inside a sky-island updraft beam (it carries a glider upward). */
+  inUpdraft() {
+    if (this.game.interior) return false;
+    for (const L of this.game.landmarks.loaded.values()) {
+      const m = L.updraftMesh;
+      if (!m) continue;
+      const top = m.position.y + m.geometry.parameters.height / 2 + 4;
+      if (this.pos.y < top && Math.hypot(this.pos.x - m.position.x, this.pos.z - m.position.z) < 3.2) return true;
+    }
+    return false;
+  }
+
   updateMovement(dt, input) {
     const g = this.game, pl = this;
     const inv = g.inventory;
@@ -410,7 +454,10 @@ class Player {
     let mx = fx * iz - rx * ix, mz = fz * iz - rz * ix;
     const moving = il > 0;
 
-    if (input.wasPressed('KeyC') && !this.swimming) this.crouching = !this.crouching;
+    if (input.wasPressed('KeyC') && !this.swimming) {
+      if (this.gliding) { this.gliding = false; this.fallPeak = this.pos.y; } // fold the glider and drop
+      else this.crouching = !this.crouching;
+    }
     if (input.wasPressed('CapsLock')) this.walkMode = !this.walkMode;
     if (input.wasPressed('Space')) this.jumpBuffer = 0.15;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
@@ -442,6 +489,7 @@ class Player {
     else if (this.walkMode) speed = 2.8;
     else speed = 6.2;
     if (!this.swimming) speed *= equipSpeed * this.abilities.speed;
+    speed *= g.admin.speed;
     if (this.action && (this.action.name === 'gather' || this.action.name === 'build')) speed *= 0.4;
     const drainMul = this.staminaBuff > 0 ? 0.5 : 1;
 
@@ -503,6 +551,13 @@ class Player {
     } else {
       if (this.onGround) { this.coyote = 0.12; this.doubleJumpUsed = false; }
       else this.coyote = Math.max(0, this.coyote - dt);
+      // A carried glider works too — it doesn't have to sit in the back slot.
+      const canGlide = !this.onGround && !this.climbing && this.coyote <= 0 && this.pos.y - groundY > 1.5 &&
+        (inv.stat('glide') > 0 || inv.count('glider') > 0);
+      const deployGlider = () => {
+        this.gliding = true; this.jumpBuffer = 0; this.crouching = false;
+        g.audio.play('glide');
+      };
       if (this.jumpBuffer > 0) {
         if (this.coyote > 0 && !this.crouching) {
           this.vel.y = 9.6;
@@ -513,19 +568,22 @@ class Player {
         } else if (this.crouching && this.onGround) {
           this.crouching = false; this.jumpBuffer = 0;
         } else if (this.gliding) {
-          this.gliding = false; this.jumpBuffer = 0;
+          this.jumpBuffer = 0; // extra taps keep gliding; C folds the glider
         } else if (!this.onGround && this.abilities.doubleJump && !this.doubleJumpUsed && this.stamina > 8) {
           this.doubleJumpUsed = true; this.vel.y = 9; this.jumpBuffer = 0; this.stamina -= 8;
           this.fallPeak = this.pos.y;
           g.audio.play('magic', { volume: 0.5 });
           g.combat.burst(this.pos.x, this.pos.y + 0.2, this.pos.z, 'spark');
-        } else if (!this.onGround && inv.stat('glide') > 0 && this.vel.y < 1) {
-          this.gliding = true; this.jumpBuffer = 0;
-          g.audio.play('glide');
+        } else if (canGlide) {
+          deployGlider();
         }
       }
+      // Holding Space while falling opens the glider automatically.
+      if (!this.gliding && canGlide && input.isDown('Space') && this.vel.y < -4) deployGlider();
       if (this.gliding) {
-        this.vel.y = Math.max(this.vel.y - 26 * dt, -2.3);
+        if (this.inUpdraft()) this.vel.y = U.damp(this.vel.y, 9, 2.5, dt);
+        else if (this.vel.y > -2.3) this.vel.y = Math.max(this.vel.y - 16 * dt, -2.3);
+        else this.vel.y = U.damp(this.vel.y, -2.3, 5, dt); // ease out of a fast fall
         this.fallPeak = this.pos.y;
         g.progression.stats.distanceGlided += Math.hypot(this.vel.x, this.vel.z) * dt;
       } else {
@@ -682,7 +740,10 @@ class Player {
     }
     // Falling out of an interior or into the void.
     if (g.interior && this.pos.y < g.interior.floorY - 20) this.placeAt(g.interior.entry.x, g.interior.entry.y, g.interior.entry.z);
-    if (!g.interior && this.pos.y < -200) { this.invuln = 0; this.takeDamage(9999, 'the abyss'); }
+    if (!g.interior && this.pos.y < -200) {
+      if (g.admin.god) this.placeAt(this.pos.x, g.getGround(this.pos.x, this.pos.z, 500) + 1, this.pos.z);
+      else { this.invuln = 0; this.takeDamage(9999, 'the abyss'); }
+    }
   }
 
   updateLight(dt) {

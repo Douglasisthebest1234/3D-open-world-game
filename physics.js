@@ -76,6 +76,8 @@ class Collision {
         }
       }
     }
+    // Extra solid boxes from a block world (the Deep), when one is active.
+    if (this.provider) this.provider.collect(x, z, r, out);
     return out;
   }
 

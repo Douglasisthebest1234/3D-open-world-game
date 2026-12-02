@@ -15,6 +15,8 @@ const RECIPES = [
   { out: 'charcoal', n: 2, cost: [['wood', 3]], tech: 'basics', station: 'campfire', cat: 'Materials' },
   { out: 'cooked_fish', n: 1, cost: [['fish', 1]], tech: 'basics', station: 'campfire', cat: 'Food' },
   { out: 'cooked_meat', n: 1, cost: [['meat', 1]], tech: 'basics', station: 'campfire', cat: 'Food' },
+  { out: 'torch', n: 4, cost: [['wood', 1], ['charcoal', 1]], tech: 'basics', cat: 'Building' },
+  { out: 'stone_bricks', n: 4, cost: [['stone', 4]], tech: 'stoneworking', station: 'workbench', cat: 'Building' },
   { out: 'stone_axe', n: 1, cost: [['wood', 3], ['stone', 5], ['fiber', 2]], tech: 'stoneworking', station: 'workbench', cat: 'Tools' },
   { out: 'stone_pickaxe', n: 1, cost: [['wood', 3], ['stone', 6], ['fiber', 2]], tech: 'stoneworking', station: 'workbench', cat: 'Tools' },
   { out: 'stone_sword', n: 1, cost: [['wood', 2], ['stone', 6], ['fiber', 2]], tech: 'stoneworking', station: 'workbench', cat: 'Weapons' },
@@ -42,13 +44,16 @@ const RECIPES = [
   { out: 'crystal_pickaxe', n: 1, cost: [['crystal_shard', 6], ['iron_ingot', 2]], tech: 'arcana', station: 'altar', cat: 'Tools' },
   { out: 'crystal_sword', n: 1, cost: [['crystal_shard', 8], ['iron_ingot', 2], ['amethyst', 1]], tech: 'arcana', station: 'altar', cat: 'Weapons' },
   { out: 'crystal_armor', n: 1, cost: [['crystal_shard', 10], ['prismatic_crystal', 2], ['iron_ingot', 4]], tech: 'aether', station: 'altar', cat: 'Equipment' },
+  { out: 'diamond_pickaxe', n: 1, cost: [['diamond', 3], ['iron_ingot', 2], ['wood', 2]], tech: 'gemcutting', station: 'forge', cat: 'Tools' },
+  { out: 'diamond_sword', n: 1, cost: [['diamond', 2], ['iron_ingot', 1], ['gold_ingot', 1]], tech: 'gemcutting', station: 'forge', cat: 'Weapons' },
+  { out: 'diamond_armor', n: 1, cost: [['diamond', 6], ['iron_ingot', 4], ['hide', 2]], tech: 'gemcutting', station: 'forge', cat: 'Equipment' },
   { out: 'skiff', n: 1, cost: [['aether_shard', 6], ['iron_ingot', 6], ['crystal_shard', 4]], tech: 'aether', station: 'altar', cat: 'Vehicles' },
 ];
 RECIPES.forEach((r, i) => { r.id = r.out + '_' + i; });
 
 const TECH = {
   basics:       { name: 'Survival Basics', icon: '🔥', cost: 0, desc: 'Wooden tools, campfires, workbenches and simple shelters.', req: null },
-  stoneworking: { name: 'Stoneworking', icon: '🪨', cost: 2, desc: 'Stone tools, leather armour and stone construction.', req: { type: 'item', id: 'stone', n: 5, text: 'Gather 5 stone' } },
+  stoneworking: { name: 'Stoneworking', icon: '🪨', cost: 2, desc: 'Stone tools, leather armour, stone bricks and the Mineshaft down into the Deep.', req: { type: 'item', id: 'stone', n: 5, text: 'Gather 5 stone' } },
   herbalism:    { name: 'Herbalism', icon: '🌿', cost: 2, desc: 'Healing potions, stamina tonics and hearty stews.', req: { type: 'item', id: 'herb', n: 3, text: 'Gather 3 herbs' } },
   agriculture:  { name: 'Agriculture', icon: '🌾', cost: 3, desc: 'Farm plots, fences and baking bread.', req: { type: 'item', id: 'seeds', n: 2, text: 'Collect 2 seeds' } },
   carpentry:    { name: 'Carpentry', icon: '🔨', cost: 3, desc: 'Houses, stairs, bridges, towers, beds and banners.', req: { type: 'stat', stat: 'structuresBuilt', n: 3, text: 'Build 3 structures' } },
@@ -60,6 +65,7 @@ const TECH = {
   aeronautics:  { name: 'Aeronautics', icon: '🪁', cost: 5, desc: 'The Sky Glider. Ability: Featherfall (no fall damage).', req: { type: 'height', n: 110, text: 'Reach an altitude of 110 m' }, prereq: ['carpentry'], ability: 'Featherfall' },
   endurance:    { name: 'Endurance', icon: '🏃', cost: 4, desc: 'Ability: +40 maximum stamina.', req: { type: 'stat', stat: 'distance', n: 3000, text: 'Travel 3 km' }, ability: 'Endurance' },
   vitality:     { name: 'Vitality', icon: '❤️', cost: 5, desc: 'Ability: +40 maximum health.', req: { type: 'creatures', n: 8, text: 'Encounter 8 species' }, ability: 'Vitality' },
+  gemcutting:   { name: 'Gemcutting', icon: '💎', cost: 5, desc: 'The Diamond Pickaxe, Diamond Blade and Diamond Armour.', req: { type: 'item', id: 'diamond', n: 1, text: 'Find a diamond deep underground' }, prereq: ['metallurgy'] },
   arcana:       { name: 'Arcana', icon: '🔮', cost: 6, desc: 'Arcane altars, the Spark Staff and crystal tools.', req: { type: 'item', id: 'crystal_shard', n: 1, text: 'Obtain a crystal shard' }, prereq: ['metallurgy'] },
   ancient_lore: { name: 'Ancient Lore', icon: '📜', cost: 6, desc: 'Portal stones. Ability: Treasure Sense (undiscovered landmarks appear on your compass).', req: { type: 'lore', n: 4, text: 'Read 4 lore inscriptions' }, ability: 'Treasure Sense' },
   aether:       { name: 'Aether Engineering', icon: '🛸', cost: 10, desc: 'The Aether Skiff and crystal armour. Ability: Aether Leap (double jump).', req: { type: 'item', id: 'aether_shard', n: 1, text: 'Obtain an aether shard' }, prereq: ['arcana'], ability: 'Aether Leap' },

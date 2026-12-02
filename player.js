@@ -19,7 +19,7 @@ const NODE_NAMES = {
   fallen_log: 'Fallen Log', flower_patch: 'Flowers', herb: 'Wild Herb', mushroom_small: 'Mushrooms', glowcap: 'Glowcaps',
   moonpetal: 'Moonpetal', shell_cluster: 'Seashells', driftwood: 'Driftwood',
 };
-const TIER_TOOL_NAMES = { axe: ['Hands', 'Wooden Axe', 'Stone Axe', 'Iron Axe', 'Crystal Axe'], pickaxe: ['Hands', 'Wooden Pickaxe', 'Stone Pickaxe', 'Iron Pickaxe', 'Crystal Pickaxe'] };
+const TIER_TOOL_NAMES = { axe: ['Hands', 'Wooden Axe', 'Stone Axe', 'Iron Axe', 'Crystal Axe'], pickaxe: ['Hands', 'Wooden Pickaxe', 'Stone Pickaxe', 'Iron Pickaxe', 'Crystal Pickaxe', 'Diamond Pickaxe'] };
 
 const PCOL = { tunic: 0x4f8a5a, tunic2: 0x3f7048, scarf: 0xd0543a, pants: 0x5a4632, skin: 0xf0c8a0, hair: 0x6a4022, boots: 0x4a3426, pack: 0x9a7448, belt: 0x5a3e24 };
 
@@ -627,7 +627,7 @@ class Player {
 
     // Ceiling.
     if (this.vel.y > 0) {
-      const ceil = g.interior ? g.interior.floorY + g.interior.H_CEIL : g.collision.ceilingAt(this.pos.x, this.pos.z, this.pos.y + this.height, this.radius * 0.6);
+      const ceil = g.interior ? Math.min(g.interior.floorY + g.interior.H_CEIL, g.collision.ceilingAt(this.pos.x, this.pos.z, this.pos.y + this.height, this.radius * 0.6)) : g.collision.ceilingAt(this.pos.x, this.pos.z, this.pos.y + this.height, this.radius * 0.6);
       if (this.pos.y + this.height > ceil && oy + this.height <= ceil + 0.05) { this.pos.y = ceil - this.height; this.vel.y = 0; }
     }
 
@@ -750,7 +750,9 @@ class Player {
     const g = this.game;
     const lightStat = g.inventory.stat('light');
     const dark = g.interior ? 1 : g.sky.night;
-    const want = lightStat > 0 && dark > 0.25 ? 1.6 * Math.min(1, lightStat) : 0;
+    let want = lightStat > 0 && dark > 0.25 ? 1.6 * Math.min(1, lightStat) : 0;
+    // a faint glow in the Deep so you can always see your own hands
+    if (g.interior && g.interior.isDeep) want = Math.max(want, 0.55);
     this.light.intensity = U.damp(this.light.intensity, want, 4, dt);
     this.light.position.set(this.pos.x, this.pos.y + 2.2, this.pos.z);
     this.model.lanternMesh.visible = g.inventory.equipment.trinket === 'lantern' || g.inventory.equipment.trinket === 'discovery_compass';
@@ -770,7 +772,7 @@ class Player {
     // Build mode keys.
     if (input.wasPressed('KeyQ')) {
       if (!B.active) {
-        if (g.interior) g.ui.toast('You cannot build underground.', 'warn');
+        if (g.interior && !g.interior.isDeep) g.ui.toast('You cannot build underground.', 'warn');
         else if (this.swimming) g.ui.toast('You cannot build while swimming.', 'warn');
         else B.toggle(true);
       } else B.place();
@@ -802,14 +804,23 @@ class Player {
       }
     }
 
+    // Mining in the Deep (hold F or the left button on a block).
+    const deep = g.interior && g.interior.isDeep ? g.interior : null;
+    const leftMines = deep && !this.swimming ? deep.updateMining(dt, input) : false;
+
     // Use held item.
     if ((input.mouse.rightPressed || input.wasPressed('KeyG')) && held) {
-      if (held.food || held.stamina) this.playAction('eat', 0.6);
-      inv.useSlot(inv.selected);
+      if (held.block) {
+        if (deep) deep.placeHeld();
+        else g.ui.toast(`${held.name} can be placed as a block in the Deep — build a Mineshaft to get there.`, 'info');
+      } else {
+        if (held.food || held.stamina) this.playAction('eat', 0.6);
+        inv.useSlot(inv.selected);
+      }
     }
 
     // Attack.
-    if (input.mouse.leftPressed && this.attackCd <= 0 && !this.swimming && !this.climbing) this.attack(held);
+    if (input.mouse.leftPressed && !leftMines && this.attackCd <= 0 && !this.swimming && !this.climbing) this.attack(held);
     if (this.pendingHit) {
       this.pendingHit.t -= dt;
       if (this.pendingHit.t <= 0) {
@@ -1111,7 +1122,7 @@ class Player {
     const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
     // Over-the-shoulder offset.
     const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw);
-    const sh = U.clamp(dist / 10, 0.15, 0.6) * 0.9;
+    const sh = U.clamp(dist / 10, 0.15, 0.6) * (this.game.interior && this.game.interior.isDeep ? 0.3 : 0.9);
     this.camTarget.x += rx * sh; this.camTarget.z += rz * sh;
     out.set(this.camTarget.x - fx * Math.cos(p) * dist, ty + Math.sin(p) * dist, this.camTarget.z - fz * Math.cos(p) * dist);
     return out;

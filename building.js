@@ -34,6 +34,30 @@ const BLUEPRINTS = {
       b.add(G.box(0.3, 0.25, 0.3), 0x9a958c, { x: 0.7, y: 1.15 });
     },
   },
+  mineshaft: {
+    name: 'Mineshaft', icon: '⛏️', cat: 'Utility', tech: 'stoneworking', cost: [['wood', 12], ['stone', 6]], radius: 1.6, shaft: true,
+    desc: 'Leads down into the Deep — a world of caves, ore veins and diamonds you can mine and build in. Build one underground to climb back up.',
+    build(b, v) {
+      const w = WOOD_TONES[v % WOOD_TONES.length];
+      b.add(G.box(1.7, 0.06, 1.7), 0x14110e, { y: 0.03 });
+      for (const s of [-1, 1]) {
+        b.add(G.box(2.2, 0.18, 0.2), w, { y: 0.1, z: s * 0.95 });
+        b.add(G.box(0.2, 0.18, 2.2), w, { y: 0.1, x: s * 0.95 });
+        b.add(G.box(2.3, 0.16, 0.16), w, { y: 2.72, z: s * 1.0 });
+      }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        b.add(G.box(0.18, 2.8, 0.18), w, { x: sx * 1.0, z: sz * 1.0, y: 1.4 });
+        b.col(sx * 1.0, 1.4, sz * 1.0, 0.1, 1.4, 0.1, 0, { climbable: false });
+      }
+      b.add(G.box(0.16, 0.16, 2.3), w, { y: 2.86 });
+      b.add(G.torus(0.28, 0.06, 5, 12), 0x5e4630, { y: 2.5 });
+      b.add(G.cyl(0.02, 0.02, 1.85, 4), 0xd8c49a, { x: 0.28, y: 1.55 });
+      b.add(G.cyl(0.18, 0.14, 0.3, 7), 0x6b4428, { x: 0.28, y: 0.6 });
+      for (const s of [-1, 1]) b.add(G.box(0.06, 2.4, 0.06), w, { x: s * 0.25, y: 1.0, z: -0.7 });
+      for (let r = 0; r < 6; r++) b.add(G.box(0.5, 0.05, 0.05), w, { y: 0.1 + r * 0.4, z: -0.7 });
+      b.add(G.box(0.16, 0.2, 0.16), 0xffd27a, { x: 1.0, y: 2.25, z: 1.12, glow: true });
+    },
+  },
   wood_floor: {
     name: 'Wooden Floor', icon: '🟫', cat: 'Building', tech: 'basics', cost: [['wood', 4]], radius: 2, snap: 2,
     desc: 'A 4×4 m wooden platform.',
@@ -359,6 +383,10 @@ class Building {
     const maxT = 22;
     for (let t = 1; t < maxT; t += 0.25) {
       const x = origin.x + dir.x * t, y = origin.y + dir.y * t, z = origin.z + dir.z * t;
+      if (g.interior && g.interior.isDeep) {
+        if (g.interior.isSolidAt(x, y, z)) { hitT = t; break; }
+        continue;
+      }
       const gy = g.interior ? g.interior.floorY : Math.max(g.world.groundHeight(x, z), BLUEPRINTS[this.current().id].water ? 0 : -999);
       if (y <= gy) { hitT = t; break; }
     }
@@ -407,8 +435,10 @@ class Building {
     // Validation.
     this.reason = '';
     if (!g.inventory.has(bp.cost)) this.reason = 'Missing materials';
-    else if (g.interior) this.reason = 'Cannot build underground';
-    else if (!bp.water && g.world.groundHeight(x, z) < -0.3 && b === -Infinity) this.reason = 'Cannot build on water';
+    else if (g.interior && !g.interior.isDeep) this.reason = 'Cannot build underground';
+    else if (g.interior && (bp.portal || bp.beacon || bp.dock || bp.bridge || bp.water)) this.reason = 'Only on the surface';
+    else if (g.interior && g.interior.isSolidAt(x, y + 0.6, z)) this.reason = 'Blocked by rock';
+    else if (!g.interior && !bp.water && g.world.groundHeight(x, z) < -0.3 && b === -Infinity) this.reason = 'Cannot build on water';
     else {
       const pl = g.player.pos;
       const r = bp.radius || 1.5;
@@ -440,6 +470,14 @@ class Building {
     return true;
   }
 
+  /* Adds a structure without cost (shafts set up automatically by the Deep). */
+  placeFree(type, x, y, z, rot) {
+    const s = { id: this.nextId++, type, x, y, z, rot: rot || 0, v: 0, data: {} };
+    this.structures.push(s);
+    this.spawn(s);
+    return s;
+  }
+
   spawn(s) {
     const g = this.game;
     const bp = BLUEPRINTS[s.type];
@@ -454,7 +492,7 @@ class Building {
     registerColliders(g.collision, owner, builder.cols, s.x, s.y, s.z, s.rot);
     if (bp.farm) this.setupFarm(s, group);
     const st = bp.station;
-    if (st || bp.bed || bp.portal || bp.farm) {
+    if (st || bp.bed || bp.portal || bp.farm || bp.shaft) {
       g.interactions.add({
         id: owner, owner, x: s.x, y: s.y, z: s.z, r: (bp.radius || 1.5) + 1.6, icon: bp.icon,
         get label() { return Building.labelFor(g, s); },
@@ -471,6 +509,7 @@ class Building {
       if (st >= 1) return 'Harvest Wheat';
       return `Growing… ${Math.round(st * 100)}%`;
     }
+    if (bp.shaft) return s.y < -1000 ? 'Climb to the Surface' : 'Descend into the Deep';
     if (bp.bed) return g.isNight() ? 'Sleep until morning' : 'Set respawn point';
     if (bp.portal) return 'Use Portal Stone';
     if (s.type === 'campfire') return 'Rest at campfire (craft / set respawn)';
@@ -480,6 +519,11 @@ class Building {
   interact(s) {
     const g = this.game;
     const bp = BLUEPRINTS[s.type];
+    if (bp.shaft) {
+      if (s.y < -1000) g.exitDeep(s.x, s.z);
+      else g.enterDeep(s.x, s.z);
+      return;
+    }
     if (bp.farm) {
       const st = this.farmStage(s);
       if (st < 0) {

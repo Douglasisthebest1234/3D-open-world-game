@@ -11,6 +11,7 @@ const PROJECTILE_STYLES = {
   ice:     { color: 0x9fe8ff, core: 0xffffff, size: 0.42 },
   crystal: { color: 0xb08cff, core: 0xf0e0ff, size: 0.42 },
   spark:   { color: 0x7af5ff, core: 0xffffff, size: 0.36 },
+  dust:    { color: 0x8a7a66, core: 0xd8ccb8, size: 0.34 },
 };
 
 class Combat {

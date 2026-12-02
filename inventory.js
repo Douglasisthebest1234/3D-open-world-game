@@ -8,7 +8,7 @@
 const ITEM_CATEGORIES = {
   resource: 'Resource', food: 'Food', tool: 'Tool', weapon: 'Weapon', equipment: 'Equipment',
   vehicle: 'Vehicle', gem: 'Gem', magic: 'Magical', treasure: 'Treasure', relic: 'Relic',
-  artifact: 'Legendary Artifact', consumable: 'Consumable',
+  artifact: 'Legendary Artifact', consumable: 'Consumable', block: 'Building Block',
 };
 
 const ITEMS = {
@@ -43,6 +43,7 @@ const ITEMS = {
   sapphire:      { name: 'Sapphire', icon: '💎', tint: '#2463ff', cat: 'gem', desc: 'A gem as blue as the deep sea.' },
   emerald:       { name: 'Emerald', icon: '💎', tint: '#18c25a', cat: 'gem', desc: 'A vivid green gem.' },
   amethyst:      { name: 'Amethyst', icon: '💎', tint: '#9b45ff', cat: 'gem', desc: 'A violet crystal of calm.' },
+  diamond:       { name: 'Diamond', icon: '💎', tint: '#b8fbff', cat: 'gem', desc: 'The hardest stone there is, found only in the deepest rock of the Deep.' },
   crystal_shard: { name: 'Crystal Shard', icon: '🔹', tint: '#6fe6ff', cat: 'magic', desc: 'A humming shard of living crystal.' },
   prismatic_crystal: { name: 'Prismatic Crystal', icon: '🔮', tint: '#d08cff', cat: 'magic', desc: 'Light bends into rainbows within.' },
   ember_stone:   { name: 'Ember Stone', icon: '🔥', cat: 'magic', desc: 'Warm to the touch, forever smouldering.' },
@@ -70,12 +71,15 @@ const ITEMS = {
   wooden_sword:  { name: 'Wooden Sword', icon: '🗡️', tint: '#a07040', cat: 'weapon', stack: 1, tool: { type: 'sword', tier: 1, dmg: 7 }, desc: 'Better than bare hands.' },
   stone_sword:   { name: 'Stone Sword', icon: '🗡️', tint: '#9a9a9a', cat: 'weapon', stack: 1, tool: { type: 'sword', tier: 2, dmg: 10 }, desc: 'A heavy stone blade.' },
   iron_sword:    { name: 'Iron Sword', icon: '🗡️', tint: '#c8c8d0', cat: 'weapon', stack: 1, tool: { type: 'sword', tier: 3, dmg: 16 }, desc: 'A finely balanced blade.' },
+  diamond_pickaxe:{ name: 'Diamond Pickaxe', icon: '⛏️', tint: '#b8fbff', cat: 'tool', stack: 1, tool: { type: 'pickaxe', tier: 5, dmg: 15 }, desc: 'Mines anything, faster than any other pick.' },
+  diamond_sword: { name: 'Diamond Blade', icon: '⚔️', tint: '#b8fbff', cat: 'weapon', stack: 1, tool: { type: 'sword', tier: 5, dmg: 32 }, desc: 'The finest blade in the realm.' },
   crystal_sword: { name: 'Crystal Blade', icon: '⚔️', tint: '#6fe6ff', cat: 'weapon', stack: 1, tool: { type: 'sword', tier: 4, dmg: 25 }, desc: 'Sings as it cuts the air.' },
   spark_staff:   { name: 'Spark Staff', icon: '🪄', tint: '#7af5ff', cat: 'weapon', stack: 1, tool: { type: 'staff', tier: 3, dmg: 18 }, desc: 'Hurls bolts of arcane energy (uses stamina).' },
   fishing_rod:   { name: 'Fishing Rod', icon: '🎣', cat: 'tool', stack: 1, tool: { type: 'rod', tier: 1, dmg: 2 }, desc: 'Hold it and press F near deep water to fish.' },
   // Equipment
   leather_armor: { name: 'Leather Armour', icon: '🧥', cat: 'equipment', stack: 1, equip: { slot: 'body', armor: 0.15 }, desc: 'Reduces damage taken by 15%.' },
   iron_armor:    { name: 'Iron Armour', icon: '🛡️', cat: 'equipment', stack: 1, equip: { slot: 'body', armor: 0.35 }, desc: 'Reduces damage taken by 35%.' },
+  diamond_armor: { name: 'Diamond Armour', icon: '💠', tint: '#b8fbff', cat: 'equipment', stack: 1, equip: { slot: 'body', armor: 0.65 }, desc: 'Reduces damage taken by 65%.' },
   crystal_armor: { name: 'Crystal Armour', icon: '💠', cat: 'equipment', stack: 1, equip: { slot: 'body', armor: 0.55 }, desc: 'Reduces damage taken by 55%.' },
   explorer_boots:{ name: 'Explorer Boots', icon: '🥾', cat: 'equipment', stack: 1, equip: { slot: 'feet', speed: 0.15 }, desc: '+15% movement speed.' },
   climbing_gloves:{ name: 'Climbing Gloves', icon: '🧤', cat: 'equipment', stack: 1, equip: { slot: 'hands', climb: 0.5 }, desc: 'Climbing costs 50% less stamina.' },
@@ -83,6 +87,9 @@ const ITEMS = {
   lantern:       { name: 'Glow Lantern', icon: '🕯️', cat: 'equipment', stack: 1, equip: { slot: 'trinket', light: 1 }, desc: 'Lights your way at night and underground.' },
   discovery_compass: { name: 'Compass of Discovery', icon: '🗺️', cat: 'equipment', stack: 1, equip: { slot: 'trinket', sense: 1, light: 0.4 }, desc: 'Reveals undiscovered landmarks on your compass and minimap.' },
   glider:        { name: 'Sky Glider', icon: '🪁', cat: 'equipment', stack: 1, equip: { slot: 'back', glide: 1 }, desc: 'Press or hold Space in mid-air to glide; C folds it. Updrafts carry you up.' },
+  // Building blocks (placed in the Deep)
+  torch:         { name: 'Torch', icon: '🔥', cat: 'block', desc: 'Right-click in the Deep to place it and light up the dark.' },
+  stone_bricks:  { name: 'Stone Bricks', icon: '🧱', cat: 'block', desc: 'Neat dressed stone for underground halls.' },
   // Consumables
   bandage:       { name: 'Bandage', icon: '🩹', cat: 'consumable', stack: 20, food: 20, desc: 'Restores 20 health.' },
   healing_potion:{ name: 'Healing Potion', icon: '🧪', tint: '#ff4d6a', cat: 'consumable', stack: 10, food: 60, desc: 'Restores 60 health.' },

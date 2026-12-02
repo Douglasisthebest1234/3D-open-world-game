@@ -13,7 +13,7 @@ const MERCHANT_STOCK = [
   ['crystal_shard', 30], ['fishing_rod', 15], ['bandage', 6], ['glowcap', 6],
 ];
 const MERCHANT_BUYS = {
-  ruby: 15, sapphire: 15, emerald: 15, amethyst: 18, pearl: 12, jeweled_goblet: 60, ancient_relic: 80, star_fragment: 40,
+  ruby: 15, sapphire: 15, emerald: 15, amethyst: 18, diamond: 60, pearl: 12, jeweled_goblet: 60, ancient_relic: 80, star_fragment: 40,
   hide: 3, shell: 2, obsidian: 8, gold_ingot: 20, ember_stone: 14, frost_essence: 12, prismatic_crystal: 45, moonpetal: 10,
 };
 const VILLAGER_LINES = [
@@ -414,7 +414,7 @@ class UI {
     this.$('#info-weather').textContent = g.interior ? '🕯️ Underground' : `${g.weather.displayIcon()} ${g.weather.displayName()}`;
     const b = g.interior ? null : g.currentBiome;
     this.$('#info-biome').textContent = g.interior ? `⛏️ ${g.interior.style.name}` : b ? `${b.icon} ${b.name}` : '';
-    const y = g.interior ? Math.round(pl.pos.y - g.interior.floorY) - 40 : Math.round(pl.pos.y);
+    const y = g.interior ? (g.interior.displayY ? g.interior.displayY(pl.pos.y) : Math.round(pl.pos.y - g.interior.floorY) - 40) : Math.round(pl.pos.y);
     this.$('#info-coords').textContent = `X ${Math.round(pl.pos.x)}  Y ${y}  Z ${Math.round(pl.pos.z)}`;
   }
 
@@ -488,7 +488,8 @@ class UI {
     ctx.clearRect(0, 0, W, H);
     ctx.beginPath(); ctx.arc(W / 2, H / 2, W / 2 - 2, 0, Math.PI * 2); ctx.clip();
     if (g.interior) {
-      this.drawInteriorMap(ctx, W, H);
+      if (g.interior.drawMap) g.interior.drawMap(ctx, W, H);
+      else this.drawInteriorMap(ctx, W, H);
     } else {
       ctx.fillStyle = '#1f5a8a'; ctx.fillRect(0, 0, W, H);
       const scale = W / 300; // 300 m across
@@ -504,6 +505,7 @@ class UI {
       // Structures.
       ctx.fillStyle = '#ffe7a8';
       for (const s of g.building.structures) {
+        if (s.y < -1000) continue; // built in the Deep
         const sx = W / 2 + (s.x - pl.pos.x) * scale, sy = H / 2 + (s.z - pl.pos.z) * scale;
         if (sx < -4 || sy < -4 || sx > W + 4 || sy > H + 4) continue;
         ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
@@ -605,7 +607,7 @@ class UI {
       if (this.mouseMap && Math.hypot(this.mouseMap.x - sx, this.mouseMap.y - sy) < fs * 0.7) this.mapHover = m;
     }
     ctx.fillStyle = '#ffe7a8';
-    for (const s of g.building.structures) ctx.fillRect((s.x - x0) * sc - 1.5, (s.z - z0) * sc - 1.5, 3, 3);
+    for (const s of g.building.structures) if (s.y > -1000) ctx.fillRect((s.x - x0) * sc - 1.5, (s.z - z0) * sc - 1.5, 3, 3);
     // Player.
     const px = (pl.pos.x - x0) * sc, pz = (pl.pos.z - z0) * sc;
     ctx.save(); ctx.translate(px, pz); ctx.rotate(headingOf(Math.sin(pl.yaw), Math.cos(pl.yaw)));
@@ -829,6 +831,7 @@ class UI {
       if (e.sense) rows.push('Reveals <b>landmarks</b>');
       rows.push(`Slot: <b>${e.slot}</b>`);
     }
+    if (d.block) rows.push('Right-click in the Deep to <b>place as a block</b>');
     if (d.food) rows.push(`Restores <b>${d.food}</b> health`);
     if (d.stamina) rows.push(`Restores <b>${d.stamina}</b> stamina`);
     if (MERCHANT_BUYS[d.id]) rows.push(`Merchants pay <b>${MERCHANT_BUYS[d.id]}</b> 🪙`);
@@ -1112,6 +1115,7 @@ class UI {
       ['W A S D', 'Move'], ['Mouse', 'Look around'], ['Shift', 'Sprint'], ['Caps Lock', 'Toggle walk'], ['Space', 'Jump · swim up · glide in mid-air (with glider) · double-jump (Aether Leap)'],
       ['C', 'Crouch (sneak up on animals) · dive while swimming · fold glider'], ['E', 'Interact · talk · open · enter · disembark'], ['F', 'Gather resources · fish (holding a rod)'],
       ['Left click', 'Attack · cast with a staff'], ['Right click / G', 'Use held item (eat, equip, deploy)'], ['1 – 9', 'Select hotbar slot'], ['Mouse wheel', 'Zoom camera'],
+      ['F / hold left click', 'Mine the block you aim at (in the Deep)'], ['Right click', 'Place a block — stone, wood, bricks, torches (in the Deep)'],
       ['Q', 'Enter build mode / place structure'], ['R', 'Rotate structure (Shift+R fine)'], ['T', 'Change structure colour'], ['X', 'Deconstruct (50% refund)'],
       ['Z / V / wheel', 'Switch blueprint'], ['I', 'Inventory'], ['B', 'Build menu'], ['K', 'Technology'], ['M', 'World map'], ['Tab', 'Objectives'], ['J', 'Journal'], ['Esc', 'Pause / close'],
     ];
@@ -1286,7 +1290,7 @@ class UI {
       }
       case 'unlock': g.crafting.unlockTech(t.dataset.t); this.renderPanel(); break;
       case 'blueprint': {
-        if (g.interior) { this.toast('You cannot build underground.', 'warn'); break; }
+        if (g.interior && !g.interior.isDeep) { this.toast('You cannot build underground.', 'warn'); break; }
         this.closeAll();
         g.building.toggle(true);
         g.building.setBlueprint(t.dataset.b);

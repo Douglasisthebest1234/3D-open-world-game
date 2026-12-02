@@ -40,6 +40,7 @@ class Game {
     this.currentBiome = BIOMES.plains;
     this.interior = null;
     this.interiorReturn = null;
+    this.deepEdits = new Map();
     this.spawnPoint = { x: 0, y: 10, z: 0, kind: null };
     this.expectUnlock = false;
 
@@ -144,6 +145,7 @@ class Game {
     this.ui.reset();
     this.spawnPoint = { x: 0, y: 10, z: 0, kind: null };
     this.worldHours = CONFIG.START_HOUR;
+    this.deepEdits = new Map();
   }
 
   findSpawn() {
@@ -196,6 +198,7 @@ class Game {
     this.crafting.restore(d.crafting);
     this.inventory.restore(d.inventory);
     this.vehicles.restore(d.vehicle);
+    this.deepEdits = restoreDeepEdits(d.deep);
     this.building.restore(d.building);
     this.weather.restore(d.weather);
     this.spawnPoint = d.spawnPoint || this.findSpawn();
@@ -259,7 +262,7 @@ class Game {
       player: pdata, inventory: this.inventory.serialize(), crafting: this.crafting.serialize(),
       progression: this.progression.serialize(), building: this.building.serialize(), weather: this.weather.serialize(),
       vehicle: this.vehicles.serialize(), harvested: Array.from(this.world.harvested), explored: Array.from(this.world.explored),
-      spawnPoint: this.spawnPoint, waypoint: this.ui.waypoint,
+      spawnPoint: this.spawnPoint, waypoint: this.ui.waypoint, deep: serializeDeepEdits(this.deepEdits),
     };
   }
 
@@ -388,6 +391,43 @@ class Game {
     setTimeout(finish, 420);
   }
 
+  /* The Deep: the mineable block world beneath the surface (see deep.js). */
+  enterDeep(x, z) {
+    if (this.interior) return;
+    if (this.vehicles.active) this.vehicles.dismount();
+    this.building.toggle(false);
+    const pl = this.player;
+    this.interiorReturn = { x: pl.pos.x, y: pl.pos.y, z: pl.pos.z, yaw: pl.yaw };
+    this.ui.fade(true);
+    this.audio.play('portal');
+    setTimeout(() => {
+      this.interior = new DeepWorld(this, x, z);
+      this.sky.setInterior(true);
+      this.setSurfaceVisible(false);
+      this.building.root.visible = true; // structures built in the Deep
+      this.progression.flags.enteredInterior = true;
+      this.progression.flags.enteredDeep = true;
+      const e = this.interior.entry;
+      pl.placeAt(e.x, e.y, e.z, pl.yaw);
+      pl.snapCamera();
+      this.lightTimer = 0;
+      this.updateInteriorLights(0);
+      this.ui.fade(false);
+      this.ui.banner('The Deep', 'Beneath the surface', '⛏️', 'Hold F or left-click to mine · right-click to place blocks · use a Mineshaft to climb back up');
+      this.progression.check();
+    }, 420);
+  }
+
+  /* Climb out of the Deep at (x, z); a shaft is set up on the surface for the way back. */
+  exitDeep(x, z) {
+    if (!this.interior || !this.interior.isDeep) return;
+    const gy = this.world.groundHeight(x, z);
+    this.interiorReturn = { x, y: gy, z, yaw: this.player.yaw };
+    const hasShaft = this.building.structures.some((s) => s.type === 'mineshaft' && s.y > -1000 && Math.hypot(s.x - x, s.z - z) < 8);
+    if (!hasShaft && gy > 0.3) this.building.placeFree('mineshaft', x, gy, z, 0);
+    this.exitInterior();
+  }
+
   setSurfaceVisible(on) {
     this.world.root.visible = on;
     this.landmarks.root.visible = on;
@@ -408,8 +448,8 @@ class Game {
       if (!s) { l.intensity = 0; continue; }
       l.position.set(s.x, s.y, s.z);
       l.color.setHex(s.color);
-      l.intensity = 1.5;
-      l.distance = 18;
+      l.intensity = it.lightIntensity || 1.5;
+      l.distance = it.lightDistance || 18;
     }
   }
 
@@ -523,7 +563,10 @@ class Game {
     this.weather.update(dt, this.camera, this.currentBiome, !!this.interior);
     this.updateFog();
     this.water.update(dt, this.camera, this.sky, this.scene.fog, this.weather);
-    if (this.interior) this.updateInteriorLights(dt);
+    if (this.interior) {
+      this.updateInteriorLights(dt);
+      if (this.interior.update) this.interior.update(dt);
+    }
     this.autosaveTimer -= dt;
     if (this.autosaveTimer <= 0) {
       this.autosaveTimer = CONFIG.AUTOSAVE_INTERVAL;
